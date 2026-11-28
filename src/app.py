@@ -1,8 +1,8 @@
-"""Web UI for Part B: search box plus the index and all the matrices.
+"""Web UI - search box, plus a tab for the index and for each table.
 
-Uses the functions of retrieval.py on the positional index written by Part A.
+Uses the functions of retrieval.py on the positional index made by Part A.
 
-    streamlit run src/app.py
+Run:  streamlit run src/app.py
 """
 import os
 import re
@@ -10,13 +10,13 @@ import re
 import pandas as pd
 import streamlit as st
 
-from retrieval import (OUT, QUERIES, ROOT, build_matrices, fmt, load_index,
-                       phrase_match, run_query, token_ranges)
+from retrieval import (QUERIES, build_matrices, fmt, load_index, phrase_match,
+                       run_query, token_ranges)
 
 st.set_page_config(page_title="IR Project - Education", layout="wide")
 st.title("IR Project - Education version")
 
-if not os.path.isdir(os.path.join(OUT, "positional_index")):
+if not os.path.isdir("outputs/positional_index"):
     st.error("No positional index found. Run Part A first, then reload this page.")
     st.stop()
 
@@ -25,7 +25,7 @@ tf, df, idf, wtf, tfidf, lengths, norm = build_matrices(index)
 
 
 def read_doc(doc):
-    with open(os.path.join(ROOT, doc + ".txt")) as f:
+    with open(f"data/{doc}.txt") as f:
         return f.read().strip()
 
 

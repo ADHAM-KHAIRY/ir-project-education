@@ -1,5 +1,6 @@
 
 === Similarity and ranking ===
+
 Query: "online learning"
 Matching documents: d1, d2, d5, d9
 Query vector length = 0.409570
@@ -52,3 +53,4 @@ d1      1.0000
 d2      0.4226
 d9      0.1939
 Ranking: d1 > d2 > d9
+

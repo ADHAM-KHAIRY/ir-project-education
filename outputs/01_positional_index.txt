@@ -1,6 +1,5 @@
 
 === Positional index ===
-Term         Document IDs and positions
 academic     d7: 1; d10: 1
 analysis     d8: 10; d10: 3
 and          d4: 6; d7: 6; d8: 8

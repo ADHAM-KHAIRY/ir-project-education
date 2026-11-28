@@ -1,92 +1,137 @@
 # IR Project - Education version
 
-Positional index built with Spark (PySpark), then TF-IDF ranking, phrase queries and
-Boolean queries on the 10 Education documents (`d1.txt` ... `d10.txt`).
+A small search engine over 10 short documents (`data/d1.txt` ... `data/d10.txt`).
 
-Everything runs in Docker, only Docker and the Compose plugin are needed.
+- **Part A** (`src/positional_index.py`): Spark builds a positional index.
+- **Part B** (`src/retrieval.py`): TF, IDF, TF-IDF, phrase queries, AND / AND NOT, ranking.
+- **UI** (`src/app.py`): the same thing in the browser.
+- `REPORT.md` / `REPORT.pdf`: results with screenshots and the Part C answers.
 
-## Files
+## Run it
 
-- `src/positional_index.py` - Part A, the Spark app
-- `src/retrieval.py` - Part B, reads the index from Part A
-- `src/verify_reference.py` - compares our results with the reference tables in the PDF
-- `src/app.py` - web UI (Streamlit) on top of Part B
-- `reference/education_expected.json` - the PDF reference values (Education section)
-- `Dockerfile`, `docker-compose.yml` - Spark 3.5.9, 1 master + 1 worker, plus the UI container
-- `REPORT.md`, `REPORT.pdf` - report: results with screenshots, then the Part C answers
-- `make_pdf.py` - rebuilds `REPORT.pdf` from `REPORT.md` (`python3 make_pdf.py`, needs `markdown` and `weasyprint`)
-- `screenshots/` - screenshots of the Spark master page and of every table and query in the UI
-
-## Run
-
-All in one go:
+You only need Docker.
 
 ```bash
-./run_all.sh
+docker compose build                                         # once
+docker compose run --rm app spark-submit src/positional_index.py   # Part A
+docker compose run --rm app python3 src/retrieval.py               # Part B
+docker compose up -d                                         # UI at http://localhost:8501
+docker compose down                                          # stop
 ```
 
-Or step by step, from this folder:
+Every table is printed in the terminal and saved in `outputs/`.
 
-```bash
-# build and start (1 master + 1 worker), UI at http://localhost:18080
-HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose build
-docker compose up -d
+## How it works, explained simply
 
-# Part A
-docker compose exec spark-master \
-  spark-submit --master spark://spark-master:7077 src/positional_index.py
+### The problem
 
-# Part B
-docker compose exec spark-master python3 src/retrieval.py
+We have 10 documents. Someone types a few words. We must find the documents that contain
+those words **as a phrase** and put the best one first.
 
-# compare with the PDF
-docker compose exec spark-master python3 src/verify_reference.py
+### Step 1: the positional index (Part A)
 
-# stop
-docker compose down
+It is like the index at the back of a book, but for every word it also remembers
+**which word number** it is in each document.
+
+d5 is: `online learning student assessment online courses support online learning`
+
+```
+word 1 = online, word 2 = learning, word 3 = student, ...
 ```
 
-The project folder is mounted at `/workspace` in the containers, so `outputs/` shows up
-on the host. To remove the image as well: `docker compose down --rmi local`.
+So the index says:
 
-The cluster is not really needed for 10 small files. Part A also works in local mode
-with a single container:
-
-```bash
-docker compose run --rm --no-deps spark-master \
-  spark-submit --master "local[*]" src/positional_index.py
+```
+online     d1: 1; d2: 1; d5: 1, 5, 8; d9: 1
+learning   d1: 2; d2: 2; d3: 5; d4: 7; d5: 2, 9; ...
 ```
 
-## Web UI
+Read it as: "online is in d5 at word 1, word 5 and word 8".
 
-`docker compose up -d` also starts the UI at <http://localhost:8501> (run Part A first, it
-reads the same index). The Search tab takes a phrase or an `AND` / `AND NOT` query and shows
-the phrase positions, the query vector and the ranked documents. The other tabs show the
-positional index and each matrix.
+Spark does this in 3 moves: read each file, cut it into words and number them, then group
+the numbers by word and by document.
 
-## Outputs
+### Step 2: how important is a word? (Part B)
 
-Each table is printed and also saved in `outputs/`:
+Three numbers, all computed from the index:
 
-| File | Content |
+| Name | Question it answers | Example |
+|---|---|---|
+| **TF** | How many times is the word in this document? | `online` in d5 = 3 |
+| **DF** | In how many documents is the word? | `learning` = 8, `courses` = 1 |
+| **IDF** = log10(10 / DF) | Is the word rare? Rare = big number | `learning` = 0.0969, `courses` = 1.0 |
+
+Why IDF: `learning` is in almost every document, so it tells us nothing. `courses` is in only
+one document, so it tells us a lot.
+
+Two small adjustments:
+
+- **Weighted TF** = 1 + log10(TF). A word that appears 3 times is more important than once,
+  but not 3 times more: 3 becomes 1.4771.
+- **TF-IDF** = weighted TF x IDF. Big when the word is frequent in this document **and** rare
+  in the others. This is the final weight of a word in a document.
+
+### Step 3: normalization
+
+A long document has more words, so it collects more weight just for being long. To be fair we
+divide every weight in a document by the "length" of that document (square root of the sum of
+the squared weights). After that every document has length 1.
+
+### Step 4: phrase queries
+
+"online learning" matches a document only if `learning` comes **right after** `online`:
+`online` at word p and `learning` at word p + 1. This is why we stored positions.
+
+- d5: `online` at 1, 5, 8 and `learning` at 2, 9 → matches at 1 and at 8.
+- d10 has `student` at 5 and `assessment` at 9. Both words are there but not next to each
+  other, so "student assessment" does **not** match d10.
+
+### Step 5: scoring and ranking
+
+The query is treated like a tiny document: same weights, also normalized. Then for each
+matching document:
+
+```
+score = (query weight of word 1 x document weight of word 1) + (same for word 2) + ...
+```
+
+This is the cosine similarity. 1.0 means "the document is exactly the query", closer to 0
+means "the document is mostly about other things". Highest score first.
+
+"online learning" gives d1 (1.0000) > d5 (0.4476) > d2 (0.4226) > d9 (0.1939). d1 is first
+because d1 is literally "online learning" and nothing else.
+
+### Step 6: AND and AND NOT
+
+First run each phrase alone:
+
+- "online learning" → d1, d2, d5, d9
+- "student assessment" → d3, d5, d8
+
+Then:
+
+- **AND** keeps the documents that are in both lists → d5.
+- **AND NOT** keeps the documents of the first list that are not in the second → d1, d2, d9.
+
+### Where is this in the code?
+
+| What | Where |
 |---|---|
-| `positional_index/part-00000` | index written by Spark, one line per term: `online<TAB>d1:1;d2:1;d5:1,5,8;d9:1` |
-| `01_positional_index.txt` | the index as a table |
-| `02_tf.txt` | raw TF |
-| `03_df_idf.txt` | DF and IDF |
-| `04_weighted_tf.txt` | 1 + log10(TF) |
-| `05_tf_idf.txt` | TF-IDF |
-| `06_doc_lengths.txt` | document vector lengths |
-| `07_normalized_tf_idf.txt` | normalized TF-IDF |
-| `08_phrase_matches.txt` | phrase queries: documents, start positions, token ranges |
-| `09_query_ranking.txt` | query vectors, similarities and rankings for the 4 queries |
+| Cut files into numbered words, group them | `src/positional_index.py` (the whole file) |
+| Read the index back | `load_index()` in `src/retrieval.py` |
+| TF, DF, IDF, TF-IDF, lengths, normalization | `build_matrices()` |
+| Phrase matching with positions | `phrase_match()` |
+| AND / AND NOT, query weights, scores | `run_query()` |
+| Printing and saving the tables | bottom of `src/retrieval.py` |
 
-## Notes
+### If someone asks
 
-- Tokens are lowercased and split on whitespace, positions start at 1.
-- IDF = log10(10 / DF), weighted TF = 1 + log10(TF), TF-IDF = weighted TF x IDF.
-- Queries use the same weighting and are normalized, similarity is the dot product with the
-  normalized document vector. Only documents that match the query are scored.
-- `A AND B` uses the terms of both phrases in the query vector, `A AND NOT B` only the terms of A.
-- `AND` / `NOT` must be upper case, lowercase `and` is a normal word in d4, d7 and d8.
-- The queries are in the `QUERIES` list at the top of `src/retrieval.py`.
+- **Why Spark?** The assignment asks for it. With 10 files it is not needed, but the same code
+  would work on millions of files.
+- **Why positions?** Without them we cannot tell "student assessment" from a document that
+  has both words far apart (d10).
+- **Why log?** So repeating a word 100 times does not make a document 100 times better.
+- **Why normalize?** So long documents do not win just because they are long.
+- **Why is d8 last for "student assessment" although it has the phrase twice?** It is a long
+  document about other things too (research, data, analysis), so the phrase is a small part
+  of it.

@@ -2,10 +2,10 @@
 
 **Team members:** (add names and IDs here)
 
-Dataset: 10 documents (`d1.txt` ... `d10.txt`), 28 distinct terms. Part A is a Spark (PySpark)
-application that builds the positional index, Part B reads that index and does the retrieval
-and ranking. The screenshots below are taken from the running system (Spark master page and
-the web UI of the project); the same tables are saved as text in `outputs/`.
+Dataset: 10 documents (`data/d1.txt` ... `data/d10.txt`), 28 distinct terms. Part A is a Spark
+(PySpark) application that builds the positional index, Part B reads that index and does the
+retrieval and ranking. The screenshots are taken from the web UI of the project; the same
+tables are saved as text in `outputs/`.
 
 ## 1. Results
 
@@ -15,11 +15,9 @@ the web UI of the project); the same tables are saved as text in `outputs/`.
 
 ### Part A - Positional index (Spark)
 
-The index is built by `src/positional_index.py`, submitted with `spark-submit` to a Spark
-standalone cluster (1 master, 1 worker) running in Docker. The master page shows the worker
-and the finished `PositionalIndex` application.
-
-![Spark master: worker alive, PositionalIndex application finished](screenshots/01_spark_master.png)
+The index is built by `src/positional_index.py`, run with `spark-submit` inside the Docker
+container. Spark reads each file, numbers its words starting from 1, and groups the positions
+by term and document.
 
 Each term with the documents that contain it and all its positions (positions start at 1):
 

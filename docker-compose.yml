@@ -1,47 +1,12 @@
-# Spark standalone cluster: 1 master + 1 worker.
-# The project folder is mounted at /workspace in both containers.
-name: ir-education
-
+# One container with Spark, Python and the web UI.
+# The project folder is shared with the container at /workspace.
 services:
-  spark-master:
-    build:
-      context: .
-      args:
-        HOST_UID: ${HOST_UID:-1000}
-        HOST_GID: ${HOST_GID:-1000}
-    image: ir-education-spark:3.5.9
-    container_name: ir-spark-master
-    hostname: spark-master
-    command: >
-      /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
-      --host spark-master --port 7077 --webui-port 8080
+  app:
+    build: .
+    volumes:
+      - .:/workspace
     ports:
-      - "127.0.0.1:18080:8080"   # master web UI
-    volumes:
-      - .:/workspace
-
-  spark-worker:
-    image: ir-education-spark:3.5.9   # built by spark-master
-    pull_policy: never
-    container_name: ir-spark-worker
-    depends_on:
-      - spark-master
-    command: >
-      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
-      --cores 2 --memory 2g spark://spark-master:7077
-    volumes:
-      - .:/workspace
-
-  ui:
-    image: ir-education-spark:3.5.9
-    pull_policy: never
-    container_name: ir-ui
-    depends_on:
-      - spark-master
+      - "127.0.0.1:8501:8501"
     command: >
       python3 -m streamlit run src/app.py --server.address 0.0.0.0
       --server.headless true --browser.gatherUsageStats false
-    ports:
-      - "127.0.0.1:8501:8501"   # web UI
-    volumes:
-      - .:/workspace
