@@ -1,0 +1,31 @@
+
+=== DF and IDF = log10(10 / DF) ===
+             DF    IDF
+academic      2 0.6990
+analysis      2 0.6990
+and           3 0.5229
+assessment    4 0.3979
+classroom     3 0.5229
+courses       1 1.0000
+data          1 1.0000
+digital       1 1.0000
+education     1 1.0000
+engagement    3 0.5229
+improve       2 0.6990
+learning      8 0.0969
+measures      1 1.0000
+methods       3 0.5229
+online        4 0.3979
+outcomes      4 0.3979
+performance   2 0.6990
+platforms     1 1.0000
+progress      1 1.0000
+reflects      1 1.0000
+research      1 1.0000
+student       8 0.0969
+support       3 0.5229
+supports      2 0.6990
+systems       1 1.0000
+teacher       1 1.0000
+teaching      2 0.6990
+training      1 1.0000

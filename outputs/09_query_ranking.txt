@@ -1,0 +1,54 @@
+
+=== Similarity and ranking ===
+Query: "online learning"
+Matching documents: d1, d2, d5, d9
+Query vector length = 0.409570
+          weighted TF  TF-IDF  normalized
+online         1.0000  0.3979      0.9716
+learning       1.0000  0.0969      0.2366
+
+    similarity
+d1      1.0000
+d2      0.4226
+d5      0.4476
+d9      0.1939
+Ranking: d1 > d5 > d2 > d9
+
+Query: "student assessment"
+Matching documents: d3, d5, d8
+Query vector length = 0.409570
+            weighted TF  TF-IDF  normalized
+student          1.0000  0.0969      0.2366
+assessment       1.0000  0.3979      0.9716
+
+    similarity
+d3      0.4226
+d5      0.3051
+d8      0.2731
+Ranking: d3 > d5 > d8
+
+Query: "online learning AND student assessment"
+Matching documents: d5
+Query vector length = 0.579220
+            weighted TF  TF-IDF  normalized
+online           1.0000  0.3979      0.6870
+learning         1.0000  0.0969      0.1673
+student          1.0000  0.0969      0.1673
+assessment       1.0000  0.3979      0.6870
+
+    similarity
+d5      0.5322
+Ranking: d5
+
+Query: "online learning AND NOT student assessment"
+Matching documents: d1, d2, d9
+Query vector length = 0.409570
+          weighted TF  TF-IDF  normalized
+online         1.0000  0.3979      0.9716
+learning       1.0000  0.0969      0.2366
+
+    similarity
+d1      1.0000
+d2      0.4226
+d9      0.1939
+Ranking: d1 > d2 > d9
