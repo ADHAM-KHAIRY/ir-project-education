@@ -1,6 +1,15 @@
 # IR Project Report - Education version
 
-**Team members:** (add names and IDs here)
+**Team members:**
+
+| Name | ID |
+|---|---|
+| Hamza Waleed Mohammed | 212400899 |
+| Abdelrahman Samy Zein El Abdein | 212400544 |
+| Adham Khairy Ramadan | 212400119 |
+| Al Baraa Mohammed Mahmoad | 212400157 |
+| Belal Mohammed Ramadan | 212400221 |
+| Jana Mostafa Mohammed | 212400263 |
 
 Dataset: 10 documents (`data/d1.txt` ... `data/d10.txt`), 28 distinct terms. Part A is a Spark
 (PySpark) application that builds the positional index, Part B reads that index and does the
