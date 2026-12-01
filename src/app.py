@@ -48,6 +48,7 @@ if st.sidebar.button("Build positional index with Spark", use_container_width=Tr
             st.sidebar.code((result.stderr or result.stdout)[-3000:])
         else:
             st.session_state["data_dir"] = folder
+            st.session_state.pop("query", None)   # drop the old dataset's query
             st.rerun()
 
 # the dataset the current index was actually built from
