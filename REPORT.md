@@ -7,7 +7,83 @@ Dataset: 10 documents (`data/d1.txt` ... `data/d10.txt`), 28 distinct terms. Par
 retrieval and ranking. The screenshots are taken from the web UI of the project; the same
 tables are saved as text in `outputs/`.
 
-## 1. Results
+## 1. System architecture and implementation
+
+The project runs as a single Docker container that holds Spark, Python and the web UI, so it
+runs the same way on any machine. The project folder is mounted into the container, so the
+dataset, the code and the outputs are shared with the host.
+
+```
+ data/*.txt ──► Part A (PySpark)              ──► outputs/positional_index/ ──► Part B ──► outputs/*.txt
+                src/positional_index.py            (term, doc, positions)        src/retrieval.py   (tables)
+                                                                                      │
+                                                                                      ▼
+                                                                             src/app.py (Streamlit UI)
+```
+
+- **Part A - `src/positional_index.py`** is the PySpark application. It reads the document
+  folder, tokenizes and numbers the words, and groups the positions by term and document to
+  produce the positional index.
+- **Part B - `src/retrieval.py`** reads that index and computes TF, DF, IDF, weighted TF,
+  TF-IDF, document vector lengths and the normalized matrix, then answers phrase and Boolean
+  queries and ranks the matching documents by cosine similarity.
+- **UI - `src/app.py`** is a Streamlit interface over the same Part B functions: a search box,
+  a tab per table, and a sidebar to import a different dataset folder (see section 5).
+
+**Role of PySpark.** Spark does the reading, tokenizing and index construction in Part A. It
+reads every file as one record (`wholeTextFiles`), emits `((term, doc), position)` pairs
+(`flatMap`), groups the positions per `(term, doc)` and then per term (`groupByKey`), and
+sorts the terms (`sortByKey`). With 10 files this is instant, but the same code scales to
+millions of files across a cluster without change.
+
+### Implementation
+
+Part A builds the index in one Spark chain and saves it as text:
+
+```python
+index = (sc.wholeTextFiles(DATA_DIR + "/*.txt")          # (path, text) per file
+         .flatMap(words_with_positions)                  # ((term, doc), position)
+         .groupByKey()                                   # (term, doc) -> positions
+         .map(lambda x: (x[0][0], (x[0][1], sorted(x[1]))))
+         .groupByKey()                                   # term -> its (doc, positions)
+         .mapValues(lambda docs: sorted(docs, key=lambda d: natural_key(d[0])))
+         .sortByKey().collect())                         # terms in a-z order
+```
+
+Each saved line is `term <TAB> doc:pos,pos;doc:pos` (e.g. `online<TAB>d1:1;d5:1,5,8`).
+
+Part B (`src/retrieval.py`) implements the rest with pandas:
+
+- `load_index()` parses the text index into `{term: {doc: [positions]}}`.
+- `build_matrices()` builds the TF table, then DF, IDF, weighted TF, TF-IDF, the per-document
+  vector lengths and the normalized matrix. `N` is the number of documents found in the
+  index, not a constant.
+- `phrase_match()` returns the documents where the query words occur at consecutive positions
+  (word *i* at position *p + i*).
+- `run_query()` splits on `AND` / `AND NOT`, weights the query like a document, and scores each
+  matching document by the cosine (dot product of the two normalized vectors).
+
+The UI (`src/app.py`) calls these same functions and adds the dataset-import sidebar. Document
+names are ordered with a natural-sort key so `d2` comes before `d10` and plain names such as
+`soup` or `bread` sort alphabetically, so no filename pattern is assumed.
+
+## 2. Execution instructions
+
+Only Docker is required. From the project folder:
+
+```bash
+docker compose build                                             # once
+docker compose run --rm app spark-submit src/positional_index.py # Part A: build the index
+docker compose run --rm app python3 src/retrieval.py             # Part B: tables + queries
+docker compose up -d                                             # UI at http://localhost:8501
+docker compose down                                              # stop the UI
+```
+
+Every table is printed in the terminal and saved under `outputs/`. To index a different
+folder from the command line, pass it as an argument, e.g.
+`spark-submit src/positional_index.py my_dataset`.
+
+## 3. Sample outputs and results
 
 ### Dataset
 
@@ -82,7 +158,19 @@ d5 is removed because it contains the second phrase.
 | online learning AND student assessment | d5 | d5 (0.5322) |
 | online learning AND NOT student assessment | d1, d2, d9 | d1 (1.0000) > d2 (0.4226) > d9 (0.1939) |
 
-## 2. Explanations
+## 4. Algorithms and formulas
+
+| Quantity | Formula |
+|---|---|
+| Term frequency | TF(t, d) = number of positions of t in d |
+| Weighted TF | 1 + log10(TF) if TF > 0, else 0 |
+| Document frequency | DF(t) = number of documents containing t |
+| Inverse document frequency | IDF(t) = log10(N / DF(t)), N = number of documents |
+| TF-IDF | weighted TF x IDF |
+| Document vector length | length(d) = sqrt( sum over t of TF-IDF(t, d)^2 ) |
+| Normalized weight | TF-IDF(t, d) / length(d) |
+| Phrase match | term i at position p + i for every i (consecutive positions) |
+| Similarity (cosine) | score(q, d) = sum over t of normalized_q(t) x normalized_d(t) |
 
 ### Positional information and phrase queries
 
@@ -166,3 +254,41 @@ the phrase twice but is still last, for the same reason as d9.
   `learning` (length 0.409570) and the ranking is d1 (1.0000) > d2 (0.4226) > d9 (0.1939).
 
 AND is symmetric, AND NOT is not: swapping the phrases would give {d3, d8}.
+
+## 5. Dataset flexibility (bonus)
+
+Nothing in the pipeline is tied to this dataset. Part A accepts any folder of `.txt` files with
+any names and any number of documents; the document count `N` used in `IDF = log10(N / DF)` is
+read from the data, and the query results are always computed from the imported folder, never
+hardcoded. The web UI has a **Dataset** sidebar: type a folder of `.txt` files, press *Build
+positional index with Spark*, and the UI re-runs Part A on that folder and reloads every table.
+The example-query buttons are generated from the loaded dataset (its most frequent real
+phrases), so they adapt to each domain.
+
+As a check, the same code was run unchanged on a small **cooking** dataset with different file
+names (`soup.txt`, `bread.txt`, `salad.txt`, `pasta.txt`, `cake.txt`, `juice.txt`, so N = 6):
+
+| Query | Matching documents | Ranking |
+|---|---|---|
+| fresh tomato | soup, pasta, salad | soup (0.399) > pasta (0.291) > salad (0.225) |
+| fresh garlic | bread, pasta | bread (0.558) > pasta (0.446) |
+| fresh tomato AND fresh garlic | pasta | pasta (0.525) |
+| fresh tomato AND NOT fresh garlic | soup, salad | soup (0.399) > salad (0.225) |
+
+The positional index, TF/DF/IDF, TF-IDF, normalization and ranking were all produced for this
+new domain with no code change, which demonstrates the dataset-flexibility bonus.
+
+## 6. Rubric coverage
+
+| # | Requirement | Where it is met |
+|---|---|---|
+| 1 | Spark application | `src/positional_index.py` (PySpark), section 1 |
+| 2 | Dataset import (.txt folder) | `wholeTextFiles` in Part A; UI sidebar import, section 5 |
+| 3 | Positional index (term, doc IDs, positions) | section 3, positional index figure |
+| 4 | Query processing (term, phrase, AND, AND NOT) | section 3 queries, section 4 formulas |
+| 5 | TF, DF, IDF | section 3 TF and DF/IDF figures |
+| 6 | TF-IDF and normalization (+ vector lengths) | section 3 TF-IDF and normalized figures |
+| 7 | Similarity and ranking (high to low) | section 3 summary table, section 4 similarity |
+| 8 | Clear results presentation | all figures in section 3, saved in `outputs/` |
+| Bonus | GUI | `src/app.py` (Streamlit), sections 1-2 |
+| Bonus | Dataset flexibility | section 5 |
