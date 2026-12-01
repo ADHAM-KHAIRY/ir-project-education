@@ -6,10 +6,16 @@ Run:  python3 src/retrieval.py
 """
 import glob
 import math
+import re
 import sys
 
 import numpy as np
 import pandas as pd
+
+
+def natural_key(name):
+    """Sort "d2" before "d10", and plain names like "news" alphabetically."""
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
 
 QUERIES = [
     "online learning",
@@ -33,7 +39,7 @@ def load_index():
 
 
 def build_matrices(index):
-    docs = sorted({d for postings in index.values() for d in postings}, key=lambda d: int(d[1:]))
+    docs = sorted({d for postings in index.values() for d in postings}, key=natural_key)
 
     # TF = how many times the word is in the document = how many positions it has
     tf = pd.DataFrame(0, index=sorted(index), columns=docs)
@@ -113,7 +119,7 @@ if __name__ == "__main__":
     tf, df, idf, wtf, tfidf, lengths, norm = build_matrices(index)
 
     show("02_tf.txt", "Term frequency (TF)", tf.to_string())
-    show("03_df_idf.txt", "DF and IDF = log10(10 / DF)",
+    show("03_df_idf.txt", f"DF and IDF = log10({tf.shape[1]} / DF)",
          pd.DataFrame({"DF": df, "IDF": idf}).to_string(float_format=fmt))
     show("04_weighted_tf.txt", "Weighted TF = 1 + log10(TF)", wtf.to_string(float_format=fmt))
     show("05_tf_idf.txt", "TF-IDF = weighted TF x IDF", tfidf.to_string(float_format=fmt))
